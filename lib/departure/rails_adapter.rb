@@ -24,7 +24,9 @@ module Departure
       end
 
       def for(ar_version)
-        if ar_version::MAJOR == 8 && ar_version::MINOR.positive?
+        if ar_version::MAJOR == 8 && ar_version::MINOR >= 2
+          V8_2_Adapter
+        elsif ar_version::MAJOR == 8 && ar_version::MINOR == 1
           V8_1_Adapter
         elsif ar_version::MAJOR == 8
           V8_0_Adapter
@@ -147,6 +149,47 @@ module Departure
         # rubocop:disable Metrics/ParameterLists
         # https://github.com/rails/rails/commit/9ad36e067222478090b36a985090475bb03e398c#diff-de807ece2205a84c0e3de66b0e5ab831325d567893b8b88ce0d6e9d498f923d1
         # Rails Column arity changed to require cast_type in position 2 which required us introducing this indirection
+        def new_sql_column(name:,
+                           cast_type:,
+                           default_value:,
+                           mysql_metadata:,
+                           null_value:,
+                           **_kwargs)
+          # rubocop:enable Metrics/ParameterLists
+          sql_column.new(name, cast_type, default_value, mysql_metadata, null_value)
+        end
+
+        def sql_column
+          ::ActiveRecord::ConnectionAdapters::MySQL::Column
+        end
+      end
+    end
+
+    class V8_2_Adapter < BaseAdapter # rubocop:disable Naming/ClassAndModuleCamelCase
+      class << self
+        def register_integrations
+          require 'active_record/connection_adapters/rails_8_2_departure_adapter'
+          require 'departure/rails_patches/active_record_migrator_with_advisory_lock_patch'
+
+          ActiveSupport.on_load(:active_record) do
+            ActiveRecord::Migration.class_eval do
+              include Departure::Migration
+            end
+
+            ActiveRecord::Migrator.prepend Departure::RailsPatches::ActiveRecordMigratorWithAdvisoryLockPatch
+          end
+
+          ActiveRecord::ConnectionAdapters.register 'percona',
+                                                    'ActiveRecord::ConnectionAdapters::Rails82DepartureAdapter',
+                                                    'active_record/connection_adapters/rails_8_2_departure_adapter'
+        end
+
+        def create_connection_adapter(**config)
+          ActiveRecord::ConnectionAdapters::Rails82DepartureAdapter.new(config)
+        end
+
+        # rubocop:disable Metrics/ParameterLists
+        # See V8_1_Adapter#new_sql_column.
         def new_sql_column(name:,
                            cast_type:,
                            default_value:,

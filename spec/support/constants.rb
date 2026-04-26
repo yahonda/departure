@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+RAILS_8_2 = '~> 8.2.0.alpha'
 RAILS_8_1 = '~> 8.1.0'
 RAILS_8_0 = '~> 8.0.0'
 RAILS_7_2 = '~> 7.2'
